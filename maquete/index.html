@@ -147,12 +147,13 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+const MOB = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700; // celular/tablet: modo leve
 const host = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const renderer = new THREE.WebGLRenderer({ antialias: !MOB, powerPreference: MOB ? 'low-power' : 'high-performance' });
+renderer.setPixelRatio(MOB ? 1 : Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+renderer.shadowMap.enabled = !MOB; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 renderer.localClippingEnabled = true;
 host.appendChild(renderer.domElement);
 
@@ -176,21 +177,23 @@ controls.minDistance = 0.5; controls.maxDistance = 120;
 // lights
 scene.add(new THREE.HemisphereLight(0xfff1e2, 0x4a4036, 0.8));
 const sun = new THREE.DirectionalLight(0xfff1e0, 1.3);
-sun.position.set(-8, 16, 10); sun.castShadow = true;
+sun.position.set(-8, 16, 10); sun.castShadow = !MOB;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 50 });
 sun.shadow.bias = -0.0004; sun.target.position.set(5, 0, -5); scene.add(sun, sun.target);
 const fill = new THREE.DirectionalLight(0xdfe8ff, 0.8); fill.position.set(12, 8, 12); scene.add(fill);
 const northFill = new THREE.DirectionalLight(0xfff4e6, 1.1); northFill.position.set(3, 9, -20); scene.add(northFill); // rua C (face norte)
 for (const [x, z] of [[2.5, -2.6], [5.5, -3.8], [2.5, -6.5]]) {
-  const p = new THREE.PointLight(0xffe6c8, 3.2, 7.5, 1.4); p.position.set(x, 3.7, z); scene.add(p);
+  if (MOB) continue; const p = new THREE.PointLight(0xffe6c8, 3.2, 7.5, 1.4); p.position.set(x, 3.7, z); scene.add(p);
 }
-const salaL = new THREE.PointLight(0xffc48a, 2.2, 5.5, 1.5); salaL.position.set(2.5, 2.9, -8.2); scene.add(salaL);
-const copaL = new THREE.PointLight(0xffffff, 3.5, 6, 1.4); copaL.position.set(7.8, 2.9, -8.2); scene.add(copaL);
+const salaL = new THREE.PointLight(0xffc48a, 2.2, 5.5, 1.5); salaL.position.set(2.5, 2.9, -8.2); if (!MOB) scene.add(salaL);
+const copaL = new THREE.PointLight(0xffffff, 3.5, 6, 1.4); copaL.position.set(7.8, 2.9, -8.2); if (!MOB) scene.add(copaL);
+if (MOB) { scene.environmentIntensity = 1.35; }
 
 
 // spots de destaque (testeiras, painel de marcas, floreiras)
 const Bv = (x, y, z) => new THREE.Vector3(x, z, -y);
 function spot(p, t, cor, I, ang, pen = 0.6, dist = 12) {
+  if (MOB) return null;
   const s = new THREE.SpotLight(cor, I, dist, ang, pen, 1.2); s.position.copy(p); s.target.position.copy(t); scene.add(s, s.target); return s;
 }
 spot(Bv(7.4, -3.2, 6.2), Bv(7.6, 0, 3.9), 0xfff2e0, 6, 0.42);      // testeira frontal
@@ -218,11 +221,11 @@ composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
 gtao.blendIntensity = 0.85;
-composer.addPass(gtao);
+if (!MOB) composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.4, 1.6);
 const outline = new OutlinePass(new THREE.Vector2(innerWidth, innerHeight), scene, camera);
 outline.visibleEdgeColor.set(0xffd66b); outline.hiddenEdgeColor.set(0x8a6d1f); outline.edgeStrength = 5; outline.edgeThickness = 1.5; outline.pulsePeriod = 0;
-composer.addPass(outline); composer.addPass(bloom); composer.addPass(new OutputPass());
+composer.addPass(outline); if (!MOB) composer.addPass(bloom); composer.addPass(new OutputPass());
 
 // procedural textures (o modelo usa materiais procedurais do Blender)
 function canvasTex(w, h, draw, rep = [1, 1]) {
@@ -372,7 +375,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(glbBin, '', gltf => {
   const root = gltf.scene; ROOT = root; scene.add(root);
   root.traverse(o => {
     if (!o.isMesh) return;
-    o.castShadow = true; o.receiveShadow = true;
+    o.castShadow = !MOB; o.receiveShadow = !MOB;
     const m = o.material, n = m.name;
     m.clippingPlanes = clipPlanes; m.envMapIntensity = 0.6;
     if (/^Logo_/.test(n)) {               // logos, bandeiras, telas e fotos: recorte por alfa (sem ordenação de transparência)
@@ -524,7 +527,7 @@ sw('t-viz', on => groups.viz.forEach(o => o.visible = on));
 sw('t-test', on => groups.test.forEach(o => o.visible = on && visOpc(o)));
 sw('t-mob', on => groups.mob.forEach(o => o.visible = on));
 sw('t-pais', on => groups.pais.forEach(o => o.visible = on));
-const spotsB = [[[-0.172, 9.071, 4.491], [-0.05, 9.071, 3.93]], [[-0.192, 6.998, 4.491], [-0.07, 6.998, 3.93]], [[-0.252, 5.295, 4.491], [-0.13, 5.295, 3.93]], [[-0.192, 3.659, 4.491], [-0.07, 3.659, 3.93]], [[-0.172, 1.665, 4.491], [-0.05, 1.665, 3.93]], [[8.964, 10.172, 4.491], [8.964, 10.05, 3.93]], [[6.734, 10.192, 4.491], [6.734, 10.07, 3.93]], [[4.97, 10.252, 4.491], [4.97, 10.13, 3.93]], [[3.277, 10.192, 4.491], [3.277, 10.07, 3.93]], [[1.13, 10.172, 4.491], [1.13, 10.05, 3.93]], [[7.05, -0.242, 4.491], [7.05, -0.12, 3.93]], [[8.575, -0.242, 4.491], [8.575, -0.12, 3.93]]].map(([p, t]) => { const s = spot(Bv(...p), Bv(...t), 0xffe9c8, 4, 0.6, 0.8, 4); s.visible = false; return s; });
+const spotsB = [[[-0.172, 9.071, 4.491], [-0.05, 9.071, 3.93]], [[-0.192, 6.998, 4.491], [-0.07, 6.998, 3.93]], [[-0.252, 5.295, 4.491], [-0.13, 5.295, 3.93]], [[-0.192, 3.659, 4.491], [-0.07, 3.659, 3.93]], [[-0.172, 1.665, 4.491], [-0.05, 1.665, 3.93]], [[8.964, 10.172, 4.491], [8.964, 10.05, 3.93]], [[6.734, 10.192, 4.491], [6.734, 10.07, 3.93]], [[4.97, 10.252, 4.491], [4.97, 10.13, 3.93]], [[3.277, 10.192, 4.491], [3.277, 10.07, 3.93]], [[1.13, 10.172, 4.491], [1.13, 10.05, 3.93]], [[7.05, -0.242, 4.491], [7.05, -0.12, 3.93]], [[8.575, -0.242, 4.491], [8.575, -0.12, 3.93]]].map(([p, t]) => { const s = spot(Bv(...p), Bv(...t), 0xffe9c8, 4, 0.6, 0.8, 4); if (s) s.visible = false; return s; }).filter(Boolean);
 let opB = false;
 const visOpc = o => o.userData.opc === 'A' ? !opB : o.userData.opc === 'B' ? opB : true;
 function setOpc(on) { opB = on; scene.traverse(o => { if (o.userData.opc === 'A') o.visible = !on; else if (o.userData.opc === 'B') o.visible = on; });
@@ -620,10 +623,10 @@ window.__pick = (x, y) => { renderer.domElement.dispatchEvent(new PointerEvent('
 const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 // render sob demanda: leve enquanto a câmera mexe, qualidade total quando para
 let sujo = 2, ultimoMov = 0, hq = null;
-const PR_HQ = Math.min(devicePixelRatio, 1.5), PR_LQ = Math.min(devicePixelRatio, 1);
+const PR_HQ = Math.min(devicePixelRatio, 1.5), PR_LQ = MOB ? 0.75 : Math.min(devicePixelRatio, 1);
 function qualidade(on) {
   if (hq === on) return; hq = on;
-  gtao.enabled = on; bloom.enabled = true;
+  gtao.enabled = on && !MOB; bloom.enabled = !MOB;
   renderer.setPixelRatio(on ? PR_HQ : PR_LQ); composer.setPixelRatio(on ? PR_HQ : PR_LQ);
   composer.setSize(innerWidth, innerHeight);
 }
